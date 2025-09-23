@@ -11,26 +11,64 @@ import {
   InputGroup,
   InputLeftElement,
   Text,
+  useToast,
 } from "@chakra-ui/react"
+import { ethers } from "ethers"
 import { SubmitHandler, useForm } from "react-hook-form"
+import { useWeb3 } from "../../shared/contexts"
 
 type DepositForm = {
   amount: string
 }
 
-/**
- * Component that renders a Card and the input to deposit XRP into the contract.
- *
- * @returns
- */
 export const Deposit = () => {
-  const { register, handleSubmit } = useForm<DepositForm>()
-
-  // const { contract } = useWeb3()
+  const { register, handleSubmit, formState: { isSubmitting } } = useForm<DepositForm>()
+  const { contract } = useWeb3()
+  const toast = useToast()
 
   const onSubmit: SubmitHandler<DepositForm> = async ({ amount }) => {
-    // todo: code the deposit function
-    alert("Code the deposit function")
+    if (!contract) {
+      toast({
+        title: "Error",
+        description: "Contract not connected",
+        status: "error",
+        duration: 3000,
+        isClosable: true,
+      })
+      return
+    }
+
+    try {
+      const amountWei = ethers.parseEther(amount)
+      const tx = await contract.deposit({ value: amountWei })
+      
+      toast({
+        title: "Transaction sent",
+        description: "Waiting for confirmation...",
+        status: "info",
+        duration: 3000,
+        isClosable: true,
+      })
+
+      await tx.wait()
+      
+      toast({
+        title: "Success",
+        description: `Deposited ${amount} XRP successfully!`,
+        status: "success",
+        duration: 5000,
+        isClosable: true,
+      })
+    } catch (error) {
+      console.error("Deposit error:", error)
+      toast({
+        title: "Error",
+        description: "Failed to deposit. Please try again.",
+        status: "error",
+        duration: 5000,
+        isClosable: true,
+      })
+    }
   }
 
   return (
@@ -54,9 +92,22 @@ export const Deposit = () => {
               <InputLeftElement pointerEvents="none">
                 <Text>XRP</Text>
               </InputLeftElement>
-              <Input {...register("amount")} type="number" step=".01" />
+              <Input 
+                {...register("amount", { 
+                  required: "Amount is required",
+                  min: { value: 0.001, message: "Minimum amount is 0.001 XRP" }
+                })} 
+                type="number" 
+                step=".01" 
+              />
             </InputGroup>
-            <Button mt="2" size="sm" type="submit">
+            <Button 
+              mt="2" 
+              size="sm" 
+              type="submit"
+              isLoading={isSubmitting}
+              loadingText="Depositing..."
+            >
               Deposit
             </Button>
           </FormControl>

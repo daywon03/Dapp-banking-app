@@ -2,7 +2,7 @@ import { JsonRpcSigner } from "ethers"
 import { createContext, FC, ReactNode, useContext, useEffect, useState } from "react"
 import { SimpleBank, SimpleBank__factory } from "../../contracts"
 import { BrowserProvider } from "ethers"
-
+import SimpleBankJson from "../../contracts/contract-address.json"
 export type Web3ContextApi = {
   account: string
   connectWallet: () => void
@@ -49,7 +49,7 @@ export const Web3Provider: FC<Props> = ({ children }) => {
     setAccount(address)
     
     // Step 3 - Set the contract (setContract) using the signer and the hardhat SimpleBank__factory
-    const simplebank = SimpleBank__factory.connect(signer.address)
+    const simplebank = SimpleBank__factory.connect(SimpleBankJson.address, signer)
      setContract(simplebank) 
     // Step 4 - Check if the connected metamask address is the one that deployed the contract (setIsOwner)
     const owner = await simplebank.owner()
