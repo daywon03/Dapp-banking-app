@@ -3,6 +3,44 @@ import { createContext, FC, ReactNode, useContext, useEffect, useState } from "r
 import { SimpleBank, SimpleBank__factory } from "../../contracts"
 import { BrowserProvider } from "ethers"
 import SimpleBankJson from "../../contracts/contract-address.json"
+
+// XRPL EVM Testnet network configuration
+const XRPL_EVM_TESTNET = {
+  chainIdDec: 1449000,
+  chainIdHex: "0x161c28",
+  chainName: "XRPL EVM Testnet",
+  rpcUrls: ["https://rpc.testnet.xrplevm.org"],
+  blockExplorerUrls: ["https://explorer.testnet.xrplevm.org"],
+  nativeCurrency: { name: "tXRP", symbol: "tXRP", decimals: 18 },
+}
+
+async function ensureNetwork(ethereum: any) {
+  const current: string = await ethereum.request({ method: "eth_chainId" })
+  if (current?.toLowerCase() === XRPL_EVM_TESTNET.chainIdHex) return
+  try {
+    await ethereum.request({
+      method: "wallet_switchEthereumChain",
+      params: [{ chainId: XRPL_EVM_TESTNET.chainIdHex }],
+    })
+  } catch (switchErr: any) {
+    if (switchErr?.code === 4902) {
+      await ethereum.request({
+        method: "wallet_addEthereumChain",
+        params: [
+          {
+            chainId: XRPL_EVM_TESTNET.chainIdHex,
+            chainName: XRPL_EVM_TESTNET.chainName,
+            rpcUrls: XRPL_EVM_TESTNET.rpcUrls,
+            blockExplorerUrls: XRPL_EVM_TESTNET.blockExplorerUrls,
+            nativeCurrency: XRPL_EVM_TESTNET.nativeCurrency,
+          },
+        ],
+      })
+    } else {
+      throw switchErr
+    }
+  }
+}
 export type Web3ContextApi = {
   account: string
   connectWallet: () => void
@@ -29,29 +67,27 @@ export const Web3Provider: FC<Props> = ({ children }) => {
   const connectWallet = async () => {
     if (!ethereum) {
       console.error("MetaMask is not installed")
+      return
     }
 
-    // Step 1
-    // Define a new provider as ethers.BrowserProvider
-    // Get the provider's signer
-    // Set in state (setSigner)
+    // Ensure the wallet is on XRPL EVM Testnet
+    await ensureNetwork(ethereum)
+
+    // Initialize provider and signer
     const provider = new BrowserProvider(ethereum)
     const signer = await provider.getSigner()
     setSigner(signer as JsonRpcSigner)
-    
 
-    // Step 2 - Connect to MetaMask
-    // Request the eth_requestAccounts
-    // Get the the first account from the eth_requestAccounts list
-    // Set it in state (setAccount)
-    const account = await ethereum.request({method: "eth_requestAccounts"})
-    const address = account[0]
+    // Request accounts and set the first account
+    const accounts: string[] = await ethereum.request({ method: "eth_requestAccounts" })
+    const address = accounts[0]
     setAccount(address)
-    
-    // Step 3 - Set the contract (setContract) using the signer and the hardhat SimpleBank__factory
+
+    // Connect contract with signer
     const simplebank = SimpleBank__factory.connect(SimpleBankJson.address, signer)
-     setContract(simplebank) 
-    // Step 4 - Check if the connected metamask address is the one that deployed the contract (setIsOwner)
+    setContract(simplebank)
+
+    // Check if signer is owner
     const owner = await simplebank.owner()
     setIsOwner(owner == signer.address)
   }
@@ -63,11 +99,29 @@ export const Web3Provider: FC<Props> = ({ children }) => {
   }
 
   useEffect(() => {
-    if (ethereum) {
-      ethereum.on("accountsChanged", () => {
+    if (!ethereum) return
+
+    const onAccountsChanged = () => {
+      disconnect()
+      connectWallet()
+    }
+
+    const onChainChanged = async () => {
+      try {
+        await ensureNetwork(ethereum)
         disconnect()
         connectWallet()
-      })
+      } catch {
+        disconnect()
+      }
+    }
+
+    ethereum.on("accountsChanged", onAccountsChanged)
+    ethereum.on("chainChanged", onChainChanged)
+
+    return () => {
+      ethereum.removeListener("accountsChanged", onAccountsChanged)
+      ethereum.removeListener("chainChanged", onChainChanged)
     }
   }, [ethereum])
 

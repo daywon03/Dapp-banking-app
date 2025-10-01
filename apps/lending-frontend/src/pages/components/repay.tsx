@@ -24,7 +24,7 @@ type RepayForm = {
  * Component to allow the user to repay his entier loan.
  */
 export const Repay = () => {
-  const { register, handleSubmit } = useForm<RepayForm>()
+  const { register, handleSubmit, watch, formState: { isSubmitting } } = useForm<RepayForm>()
   const { contract } = useWeb3()
 
   // call the contract to repay the loan
@@ -59,10 +59,12 @@ export const Repay = () => {
           </FormControl>
 
           <Button
-            //isDisabled={!isAuthenticated || watch("amount") === ""}
+            isDisabled={!contract || watch("amount") === ""}
             mt="4"
             size="sm"
             type="submit"
+            isLoading={isSubmitting}
+            loadingText="Repaying..."
           >
             Repay
           </Button>

@@ -23,7 +23,7 @@ type DepositForm = {
 
 export const Deposit = () => {
   const { register, handleSubmit, formState: { isSubmitting } } = useForm<DepositForm>()
-  const { contract } = useWeb3()
+  const { contract, isOwner, account } = useWeb3()
   const toast = useToast()
 
   const onSubmit: SubmitHandler<DepositForm> = async ({ amount }) => {
@@ -33,6 +33,17 @@ export const Deposit = () => {
         description: "Contract not connected",
         status: "error",
         duration: 3000,
+        isClosable: true,
+      })
+      return
+    }
+
+    if (!isOwner) {
+      toast({
+        title: "Unauthorized",
+        description: "Only the contract owner can deposit.",
+        status: "warning",
+        duration: 4000,
         isClosable: true,
       })
       return
@@ -101,6 +112,7 @@ export const Deposit = () => {
                 step=".01" 
               />
             </InputGroup>
+            <Text mt="2" fontSize="xs" color="gray.500">Connected: {account}</Text>
             <Button 
               mt="2" 
               size="sm" 
